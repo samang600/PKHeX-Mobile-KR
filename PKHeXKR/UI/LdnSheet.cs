@@ -81,8 +81,8 @@ public class LdnSheet : Sheet
         tradeCard.Children.Add(T.L("보낼 포켓몬 (제한 없음, 순서대로 교환) · 박스에서 여러 칸 선택 → 'PokeLDN 교환으로 보내기', 또는 '지금 박스 전체'", 12, sub: true));
         tradeCard.Children.Add(offersBox); tradeCard.Children.Add(offerBtns); tradeCard.Children.Add(recvB);
         autoOt.IsToggled = Preferences.Get("ldn_auto_ot", false); autoOt.Toggled += (_, e) => Preferences.Set("ldn_auto_ot", e.Value);
-        autoOtRow = new VerticalStackLayout { Spacing = 2, Children = { Row("자동 어버이작 (SV): 콘솔 트레이너의 이름·ID로 바꿔 보내기", autoOt),
-            T.L("호스트일 때만 · 콘솔 트레이너로 어버이·ID·성별·언어를 바꿔 보냄 (이로치 모양 유지, 바꾸면 불법인 개체는 그대로)", 11, sub: true).Also(x => x.LineBreakMode = LineBreakMode.WordWrap) } };
+        autoOtRow = new VerticalStackLayout { Spacing = 2, Children = { Row("받는 사람 어버이로 보내기", autoOt),
+            T.L("받는 콘솔의 트레이너가 잡은 것처럼 어버이 이름·ID·성별을 바꿔 보냄 (모든 게임 · 호스트·참가 모두). PID·암호화 상수는 그대로라, 이로치 여부가 달라지거나 바꾸면 불법인 개체(배포 등)·알은 원래 어버이로 가요", 11, sub: true).Also(x => x.LineBreakMode = LineBreakMode.WordWrap) } };
         tradeCard.Children.Add(autoOtRow);
         var dexB = T.Pill("📚 리빙덱스로 채우기", size: 12); dexB.Clicked += async (_, _) => await LivingDex();
         dexStatus.LineBreakMode = LineBreakMode.WordWrap;
@@ -220,7 +220,6 @@ public class LdnSheet : Sheet
         codeRow.IsVisible = trade && codeGame;
         code.Placeholder = IsHost ? (game is "za" or "pla" ? "비우면 00000000" : "비우면 코드 없이") : "비우면 아무 코드나 (8자리)";
         tradeCard.IsVisible = trade; giftCard.IsVisible = mode == "gift"; restoreCard.IsVisible = mode == "save_restore";
-        if (autoOtRow != null) autoOtRow.IsVisible = game == "sv";
         dexStatus.Text = LdnTrade.QueueGame == game && LdnTrade.Offers.Count > 0 ? $"리빙덱스 대기열: {LdnTrade.Offers.Count}마리 남음 · 한 번 연결로 계속 교환하고, 끊기면 다시 시작하면 이어서 보내요 (콘솔에서 내줄 포켓몬이 같은 수만큼 필요)" : "";
         versionRow.IsVisible = frlg && !trade;
         Styles(); RefreshOffers(); RefreshGift(); RefreshRestore();
@@ -505,19 +504,7 @@ public class LdnSheet : Sheet
             w.WriteString("fw_version", LdnTrade.FwVersion); w.WriteNumber("tx_power", lowPower.IsToggled ? 34 : 0);
             w.WriteString("data", Path.Combine(LdnTrade.Home, "pokeldn"));
             w.WriteString("ot", ot); w.WriteString("tid", tid); w.WriteString("sid", sid); w.WriteNumber("language", lang); w.WriteNumber("gender", gender);
-            if (mode == "trade" && game == "sv" && autoOt.IsToggled)
-            {
-                w.WriteBoolean("auto_ot", true);
-                w.WriteStartArray("auto_ot_info");
-                foreach (var p in offers)
-                {
-                    var (okOt, nick, names) = AutoOtInfo(p);
-                    w.WriteStartObject(); w.WriteBoolean("ok", okOt); w.WriteBoolean("nick", nick);
-                    w.WriteStartObject("names"); foreach (var (l, n) in names) w.WriteString(l.ToString(), n); w.WriteEndObject();
-                    w.WriteEndObject();
-                }
-                w.WriteEndArray();
-            }
+            if (mode == "trade" && autoOt.IsToggled) { w.WriteBoolean("auto_ot", true); w.WriteString("ask_dir", LdnTrade.AskDir); }
             if (restore != null) w.WriteString("restore", restore);
             if (mode == "gift")
             {
@@ -535,20 +522,6 @@ public class LdnSheet : Sheet
             return;
         }
         Refresh();
-    }
-
-    /// <summary>자동 어버이작을 해도 합법인지 (임시 트레이너로 바꿔 PKHeX로 확인), 별명 여부, 언어별 종 이름.</summary>
-    private static (bool Ok, bool Nick, List<(int, string)> Names) AutoOtInfo(PKM p)
-    {
-        var names = new[] { 1, 2, 3, 4, 5, 7, 8, 9, 10 }.Select(l => (l, SpeciesName.GetSpeciesNameGeneration(p.Species, l, 9))).ToList();
-        if (p.IsEgg || p.FatefulEncounter) return (false, p.IsNicknamed, names);
-        try
-        {
-            var t = p.Clone();
-            GenHost.AutoOT(t, "PKHeXKR", (uint)Random.Shared.Next(1, int.MaxValue), 0, p.Language);
-            return (GenHost.IsLegal(t) || !GenHost.IsLegal(p), p.IsNicknamed, names);
-        }
-        catch { return (false, p.IsNicknamed, names); }
     }
 
     /// <summary>리빙덱스 교환: 이 게임 리빙덱스를 만들어 보낼 목록(대기열)으로. 콘솔 세이브는 교환으로 채움 (커펌 없이).</summary>

@@ -494,7 +494,7 @@ public class LivingDexSheet : Sheet
             status.Text = $"넣음 {result.Made}마리 (모두 합법{(opt.Alpha ? $", 우두머리 {result.Alpha}" : "")}) · 만들 수 없음 {result.Fail} · 대상 {result.Targets}{(result.PresetMissed > 0 ? $" · 미리 정한 성별·볼이 안 돼 기본으로 만든 수 {result.PresetMissed}" : "")}{(result.BoxFull ? " · 박스가 가득 차서 멈춤" : "")}{(result.Canceled ? " · 중지함" : "")}";
         }
         var hint = ldn ? T.L($"{AppState.GameName(sav.Version)} 리빙덱스를 합법 개체로 만들어 교환 대기열에 (세이브 박스는 그대로)\n• "
-            + (same ? "지금 세이브의 트레이너로" : "기본 트레이너로 · 어버이를 아래에 적거나 SV는 자동 어버이작")
+            + (same ? "지금 세이브의 트레이너로" : "기본 트레이너로 · 어버이를 아래에 적거나 PokeLDN의 '받는 사람 어버이로 보내기'")
             + "\n• 한 번 연결로 차례로, 끊기면 이어서 (콘솔에서 내줄 포켓몬이 같은 수만큼 필요)", 12, sub: true)
             : T.L($"{AppState.GameName(sav.Version)} 포켓몬을 도감 순서대로 합법 개체로 만들어 {AppState.BoxName(AppState.Box)}부터 빈 칸에 (몇 분 걸릴 수 있음)", 12, sub: true);
         hint.LineBreakMode = LineBreakMode.WordWrap;

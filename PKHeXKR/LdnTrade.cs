@@ -21,7 +21,9 @@ public static class LdnTrade
 #endif
     public static string Home { get { var d = Path.Combine(FileSystem.AppDataDirectory, "ldn"); Directory.CreateDirectory(d); return d; } }
     public static string KeysPath => Path.Combine(Home, "prod.keys");
-    public const string FwVersion = "1.11.0";
+    /// <summary>PokeLDN이 교환 중 PKHeX 일(받는 사람 어버이로)을 묻는 폴더 (LdnAsk).</summary>
+    public static string AskDir => Path.Combine(Home, "ask");
+    public const string FwVersion = "1.12.0";
 
     /// <summary>교환할 포켓몬 (보통 최대 6, 리빙덱스 교환은 수백 마리). 시트를 닫아도 유지.</summary>
     public static readonly List<PKM> Offers = [];
@@ -497,7 +499,7 @@ public static class LdnTrade
         Running = true; RunMode = flash ? "flash" : mode; RunGame = game;
         sentOffers = sent?.ToList() ?? []; beganUtc = DateTime.UtcNow;
         CrashLog.MarkRunning($"{RunMode} {game} · 보낼 목록 {Offers.Count}마리");
-        if (mode == "trade") KeepOffers();
+        if (mode == "trade") { KeepOffers(); LdnAsk.Start(AskDir, () => Running); }
         PersistSession();
         bg?.Dispose();
         bg = BgTask.Begin(flash ? "보드 펌웨어 설치" : mode switch { "trade" => $"PokeLDN 교환 ({Offers.Count}마리)", "evolve" => "PokeLDN 교환 진화", "gift" => "PokeLDN 이상한 소포", "save_backup" => "FRLG 세이브 백업", "save_restore" => "FRLG 세이브 복원", _ => "PokeLDN" });

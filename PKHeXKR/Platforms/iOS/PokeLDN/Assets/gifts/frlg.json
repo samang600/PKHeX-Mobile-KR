@@ -84,6 +84,12 @@
 "note": "통신 배틀 횟수를 세는 카드."
 },
 {
+"key": "preset:rare-candy",
+"group": "이상한 카드",
+"label": "이상한사탕 5개",
+"note": "배달원에게서 받아요."
+},
+{
 "key": "preset:nature-mint",
 "group": "포켓몬 바꾸기",
 "label": "성격 민트",
@@ -306,10 +312,28 @@
 "note": "받은 뒤 포켓몬센터 2층 배달원에게 말을 걸어요."
 },
 {
-"key": "preset:box-eggs",
+"key": "preset:box-skitty",
 "group": "기타 선물",
-"label": "포켓몬 박스 알 (공식)",
-"note": "파비코·지그제구리·에나비·피츄 중 하나의 알."
+"label": "포켓몬 박스 에나비 알 (공식)",
+"note": "고양이돈(Pay Day)을 아는 에나비가 태어나요."
+},
+{
+"key": "preset:box-swablu",
+"group": "기타 선물",
+"label": "포켓몬 박스 파비코 알 (공식)",
+"note": "칼등치기(False Swipe)를 아는 파비코가 태어나요."
+},
+{
+"key": "preset:box-zigzagoon",
+"group": "기타 선물",
+"label": "포켓몬 박스 지그제구리 알 (공식)",
+"note": "신속(ExtremeSpeed)을 아는 지그제구리가 태어나요."
+},
+{
+"key": "preset:surf-pichu",
+"group": "기타 선물",
+"label": "파도타기 피츄 알 (공식)",
+"note": "파도타기를 아는 피츄가 태어나요."
 },
 {
 "key": "preset:news-pokeldn",
