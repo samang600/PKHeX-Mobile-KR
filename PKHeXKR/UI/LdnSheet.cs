@@ -102,7 +102,11 @@ public class LdnSheet : Sheet
         restoreCard.Children.Add(T.Field("콘솔에 쓸 세이브", rv));
         restoreCard.Children.Add(T.L("모두 쓰고 다시 읽어 확인한 뒤에만 게임이 불러와 저장해요. 먼저 지금 콘솔 세이브를 백업해 두세요.", 12, sub: true));
 
-        start.Clicked += async (_, _) => await Start();
+        start.Clicked += async (_, _) =>
+        {
+            try { await Start(); }
+            catch (Exception ex) { CrashLog.Write(ex, "PokeLDN 시작"); Note.Show("시작하지 못했어요: " + ex.Message); }
+        };
         stop.Clicked += async (_, _) => { stop.IsEnabled = false; await LdnTrade.StopAsync(); };
         logB.Clicked += (_, _) => { log.IsVisible = !log.IsVisible; logB.Text = log.IsVisible ? "전체 로그 접기" : "전체 로그 보기"; shownLog = -1; Render(); };
         // 전체 로그를 텍스트 파일로 공유 (화면에는 끝 2만 자만 보이고 복사가 안 돼 스크린샷으로 주고받던 것)
@@ -568,8 +572,17 @@ public class LdnSheet : Sheet
     {
         if (LdnTrade.Running) { Note.Show("교환이 끝난 뒤에 넣을 수 있어요"); return; }
         var files = LdnTrade.ReceivedFiles(game).OrderBy(f => f.LastWriteTimeUtc).Select(f => f.FullName).ToList();
-        if (files.Count == 0) { Note.Show($"{GameOf(game).Name}에서 받아 두고 아직 넣지 않은 포켓몬이 없어요"); return; }
-        await LdnTrade.ImportReceived(files);
+        if (files.Count == 0)
+        {
+            // 이미 박스에 넣은 것 (received/게임/imported/) 중 최근 3일 → 앱이 꺼져 박스에서 사라졌을 때 다시 넣기
+            var imp = Path.Combine(LdnTrade.Home, "received", game, "imported");
+            var recent = Directory.Exists(imp) ? new DirectoryInfo(imp).GetFiles().Where(f => f.LastWriteTimeUtc > DateTime.UtcNow.AddDays(-3)).OrderBy(f => f.LastWriteTimeUtc).Select(f => f.FullName).ToList() : [];
+            if (recent.Count == 0) { Note.Show($"{GameOf(game).Name}에서 받아 두고 아직 넣지 않은 포켓몬이 없어요"); return; }
+            if (!await Application.Current.Windows[0].Page.DisplayAlertTr("받은 포켓몬", $"아직 넣지 않은 포켓몬은 없어요.\n최근 3일 동안 박스에 넣었던 {recent.Count}마리를 다시 넣을까요? (앱이 꺼져 박스에서 사라졌을 때)", "다시 넣기", "취소")) return;
+            files = recent;
+        }
+        try { await LdnTrade.ImportReceived(files); }
+        catch (Exception ex) { CrashLog.Write(ex, "받은 포켓몬 넣기"); Note.Show("넣지 못했어요: " + ex.Message); }
     }
 
     // 목록(보낼 포켓몬)은 목록·진행 상태가 바뀔 때(Changed)만 다시 만들고, 0.4초마다 오는 진행(Progress)은 글자만 바꿈

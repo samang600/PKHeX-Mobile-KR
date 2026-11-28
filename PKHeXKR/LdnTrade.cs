@@ -84,6 +84,36 @@ public static class LdnTrade
         }
     }
 
+    // ───── 보낼 목록 보관: 교환을 시작할 때 파일로 남겨 두고, 앱이 중간에 꺼져도 다음에 목록을 되살림 ─────
+    private static string KeepDir => Path.Combine(Home, "offers_keep");
+    private static void KeepOffers()
+    {
+        try
+        {
+            if (Directory.Exists(KeepDir)) Directory.Delete(KeepDir, true);
+            if (Offers.Count == 0 || QueueGame != null) return;   // 리빙덱스 대기열은 queue/에 따로 남음
+            Directory.CreateDirectory(KeepDir);
+            for (int i = 0; i < Offers.Count; i++) File.WriteAllBytes(Path.Combine(KeepDir, $"{i:0000}.{Offers[i].Extension}"), ShareUtil.Stored(Offers[i]));
+        }
+        catch { }
+    }
+    /// <summary>앱이 교환 중에 꺼졌다면 그때 보낼 목록을 되살림 (목록이 비어 있을 때만). 되살린 수.</summary>
+    private static int RestoreKeptOffers()
+    {
+        try
+        {
+            if (Offers.Count > 0 || Running || !Directory.Exists(KeepDir)) return 0;
+            foreach (var f in Directory.GetFiles(KeepDir).OrderBy(x => x))
+                try { if (EntityFormat.GetFromBytes(File.ReadAllBytes(f), EntityFileExtension.GetContextFromExtension(f)) is { Species: > 0 } pk) Offers.Add(pk); } catch { }
+            Directory.Delete(KeepDir, true);
+            return Offers.Count;
+        }
+        catch { return 0; }
+    }
+
+    /// <summary>박스를 바꾼 뒤 바로 세이브 상태를 앱 안에 남김 (설정 '마지막 세이브 그대로 열기'·빈 세이브 박스) → 앱이 꺼져도 넣은 포켓몬이 사라지지 않게.</summary>
+    private static void PersistSession() { try { LastSession.Save(); BlankBox.Save(); } catch { } }
+
     public static void DropQueue(string game) { try { var d = QueueDir(game); if (Directory.Exists(d)) Directory.Delete(d, true); } catch { } if (QueueGame == game) QueueGame = null; }
 
     /// <summary>
@@ -180,6 +210,8 @@ public static class LdnTrade
         // start CoreBluetooth. The runtime is initialized when the user starts a job.
         // This keeps the screen usable without an ESP32 and avoids an unhandled native
         // initialization failure during navigation.
+        if (mons == null && RestoreKeptOffers() is int kept and > 0)
+            Note.Show($"지난번 교환 중에 앱이 꺼져서, 그때 보낼 목록 {kept}마리를 되살렸어요");
         if (mons != null)
         {
             Offers.Clear(); QueueGame = null;   // 리빙덱스 대기열 파일은 남겨 둠 (다음에 '이어서 보내기')
@@ -227,6 +259,7 @@ public static class LdnTrade
                 if (!AppState.PutSlot(box, i, pk, notify: false)) continue;
                 try
                 {
+                    if (Path.GetFileName(Path.GetDirectoryName(file)) == "imported") continue;   // 이미 넣었던 것을 다시 넣는 중
                     var dir = Path.Combine(Path.GetDirectoryName(file)!, "imported"); Directory.CreateDirectory(dir);
                     File.Move(file, Path.Combine(dir, Path.GetFileName(file)), true);   // 다시 넣지 않게
                 }
@@ -234,6 +267,7 @@ public static class LdnTrade
             }
         }
         AppState.NotifyBox();
+        PersistSession();
         Note.Show(placed < fit.Count ? $"{placed}마리 넣음 · 박스에 빈 칸이 없어 {fit.Count - placed}마리는 남겨 뒀어요 (빈 칸을 만든 뒤 '받은 포켓몬'으로)" : (blank ? $"{placed}마리를 빈 세이브 박스에 넣었습니다" : $"{placed}마리를 박스에 넣었습니다 (세이브 저장 필요)"));
     }
     private static GameVersion? GameOf(EntityContext c) => c switch
@@ -462,6 +496,9 @@ public static class LdnTrade
         if (!ok) return false;
         Running = true; RunMode = flash ? "flash" : mode; RunGame = game;
         sentOffers = sent?.ToList() ?? []; beganUtc = DateTime.UtcNow;
+        CrashLog.MarkRunning($"{RunMode} {game} · 보낼 목록 {Offers.Count}마리");
+        if (mode == "trade") KeepOffers();
+        PersistSession();
         bg?.Dispose();
         bg = BgTask.Begin(flash ? "보드 펌웨어 설치" : mode switch { "trade" => $"PokeLDN 교환 ({Offers.Count}마리)", "evolve" => "PokeLDN 교환 진화", "gift" => "PokeLDN 이상한 소포", "save_backup" => "FRLG 세이브 백업", "save_restore" => "FRLG 세이브 복원", _ => "PokeLDN" });
         timer ??= Application.Current.Dispatcher.CreateTimer();
@@ -489,6 +526,21 @@ public static class LdnTrade
 
     private static async void Tick(object s, EventArgs e)
     {
+        // async void: 여기서 예외가 나가면 앱이 그대로 꺼짐 → 잡아서 기록하고 작업만 끝냄
+        try { await TickCore(); }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "PokeLDN 진행 처리");
+            try { timer?.Stop(); } catch { }
+            if (!Bridge.Busy) { Running = false; CrashLog.ClearRunning(); }
+            StatusLines.Add("앱 오류로 진행 표시를 멈췄어요: " + ex.Message + " (받은 포켓몬은 '받은 포켓몬'으로 넣을 수 있어요)");
+            try { DeviceDisplay.Current.KeepScreenOn = false; bg?.Done("오류"); bg = null; } catch { }
+            Changed?.Invoke();
+        }
+    }
+
+    private static async Task TickCore()
+    {
         string json;
         try { json = Bridge.Poll(); } catch { return; }
         bool done; string result = null, error = null;
@@ -509,7 +561,8 @@ public static class LdnTrade
             if (r.TryGetProperty("error", out var er)) error = er.GetString();
         }
         if (!done) { bg?.Report(ProgressLine.Length > 0 ? ProgressLine : StatusLines.LastOrDefault() ?? "진행 중…"); Progress?.Invoke(); return; }
-        timer.Stop(); Running = false; DeviceDisplay.Current.KeepScreenOn = false;
+        timer.Stop(); Running = false; DeviceDisplay.Current.KeepScreenOn = false; CrashLog.ClearRunning();
+        try { if (Directory.Exists(KeepDir)) Directory.Delete(KeepDir, true); } catch { }   // 정상으로 끝남 → 보관한 목록은 필요 없음 (남은 목록은 메모리에 그대로)
         var files = new List<string>();
         if (result != null) try { using var rd = JsonDocument.Parse(result); files = rd.RootElement.EnumerateArray().Select(x => x.GetString()).Where(x => x != null).ToList(); } catch { }
         // 교환: 중지·오류로 끝나도 이미 마친 교환은 살림 (받은 파일·보낼 목록)
