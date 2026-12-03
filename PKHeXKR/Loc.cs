@@ -30,7 +30,7 @@ public static class Loc
     /// <summary>데이터 언어 설정 (ko·en·ja; 그 밖의 언어는 영어 화면)</summary>
     public static void SetLanguage(string code)
     {
-        var l = code switch { "ko" => "ko", "ja" => "ja", _ => "en" };
+        var l = code switch { "ko" => "ko", "ja" => "ja", "zh-Hans" => "zh-Hans", _ => "en" };
         lock (cache)
         {
             lang = l; cache.Clear();
