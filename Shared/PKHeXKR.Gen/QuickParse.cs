@@ -16,6 +16,8 @@ public sealed class OrderSpec
     public int FlawlessIVs = -1;            // 6V/5V…
     public int[] ExactIV = [-1, -1, -1, -1, -1, -1];
     public int[] EV = [-1, -1, -1, -1, -1, -1];   // 노력치 (H A B C D S)
+    /// <summary>글자 하나에 작은 수(31 이하)로 적어 개체값으로 읽은 것 — 같은 줄에 노력치가 있으면 줄을 다 읽은 뒤 노력치로 고쳐 읽음.</summary>
+    public List<(int Idx, int Val)> SmallStat = [];
     public int Level = -1, Count = 1;
     public string OT; public int TID = -1, SID = -1, OTGender = -1;
     public bool Event;                      // "배포" → 배포에서만 찾음
@@ -302,10 +304,27 @@ public static class QuickParse
             if (L.Is(t, "IGNORE")) continue;
             o.Unknown.Add(raw);
         }
+        FixSmallStats(o);
         // 배포: 알아보지 못한 단어는 배포를 고르는 단서로 ("리코의" → 리코)
         if (o.Event) { foreach (var u in o.Unknown) o.Keywords.Add(u.EndsWith("의") && u.Length > 1 ? u[..^1] : u); o.Unknown.Clear(); }
         // 종보다 앞에 적힌 폼 단어 ("붉은달 다투곰")는 종을 알게 된 뒤 다시 맞춰 봄
         if (o.Species != 0) foreach (var u in o.Unknown.ToList()) if (ResolveFormWord(o, u, sav, quiet: true)) o.Unknown.Remove(u);
+    }
+
+    /// <summary>
+    /// 'cs252 h6'·'h6 cs252'·'cs252h6': 같은 줄에 노력치가 있으면, 글자 하나에 작은 수로 적은 것도 노력치로 읽음 (남는 노력치 4·6·12 등).
+    /// 개체값으로 흔히 적는 0·1·30·31은 그대로 개체값. 합이 510을 넘게 되면 바꾸지 않음.
+    /// </summary>
+    private static void FixSmallStats(OrderSpec o)
+    {
+        if (o.SmallStat.Count == 0 || !o.EV.Any(v => v > 0)) return;
+        foreach (var (idx, val) in o.SmallStat)
+        {
+            if (val is 0 or 1 or 30 or 31 || o.ExactIV[idx] != val || o.EV[idx] >= 0) continue;
+            if (o.EV.Where(v => v > 0).Sum() + val > 510) continue;
+            o.ExactIV[idx] = -1; o.EV[idx] = val;
+        }
+        o.SmallStat.Clear();
     }
 
     private static bool IsNumber(string x) => Regex.IsMatch(x, @"^\d{1,6}$");
@@ -420,7 +439,7 @@ public static class QuickParse
             foreach (var ch in letters.Distinct())
             {
                 int idx = "habcds".IndexOf(ch);
-                if (ev) o.EV[idx] = Math.Min(252, val); else o.ExactIV[idx] = Math.Min(31, val);
+                if (ev) o.EV[idx] = Math.Min(252, val); else { o.ExactIV[idx] = Math.Min(31, val); o.SmallStat.Add((idx, val)); }
             }
             return true;
         }

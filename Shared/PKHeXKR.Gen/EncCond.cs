@@ -65,6 +65,8 @@ public static class EncCond
         if (m == RibbonIndex.MarkCurry) return e is EncounterSlot8 { CanEncounterViaCurry: true };
         if (m == RibbonIndex.MarkFishing) return e is EncounterSlot8 { CanEncounterViaFishing: true };
         if (m == RibbonIndex.MarkMightiest) return e is EncounterMight9;   // 최강의증표: SV 7성 최강 레이드
+        // 큰증표·작은증표: 조우와 상관없이 SV에서 크기(배율)가 255·0이면 받는 증표 → 알·선물·레이드 출신도 가능 (크기는 배율 조건으로 맞춤)
+        if (m is RibbonIndex.MarkJumbo or RibbonIndex.MarkMini) return true;
         if (e is EncounterSlot8 s8)
         {
             var need = m switch
