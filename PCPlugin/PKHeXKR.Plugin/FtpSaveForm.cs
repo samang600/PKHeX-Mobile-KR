@@ -108,8 +108,10 @@ public sealed class FtpSaveForm : Form
             return (raw, s.GetType(), file);
         }, r =>
         {
-            if (!OpenInPKHeX(r.file)) { Say($"받은 세이브가 PKHeX에 열리지 않았습니다 (열기를 취소했거나 자동 열기 실패). 다시 불러오거나 이 파일을 PKHeX 창에 끌어다 놓으세요:\n{r.file}"); return; }
+            // 받기만 했으면 「스위치에 저장」을 켬: 자동 열기를 알아채지 못해도(직접 끌어다 연 경우 포함) 넣을 수 있게.
+            // 넣을 때 지금 열린 세이브가 같은 게임인지 확인하고, 트레이너 이름·ID를 보여 주며 다시 물음 (StoreCurrent)
             loaded = (sel, r.raw, r.Item2);
+            if (!OpenInPKHeX(r.file)) { Say($"세이브는 받았지만 PKHeX에 자동으로 열리지 않았습니다. 이 파일을 PKHeX 창에 끌어다 놓아 연 뒤, 고치고 「스위치에 저장」을 누르세요:\n{r.file}"); return; }
             Say($"✓ 불러왔습니다 ({r.raw.Length:N0}바이트). PKHeX에서 고친 뒤 「스위치에 저장」을 누르세요.\n받은 그대로의 사본: {r.file}");
         });
     }

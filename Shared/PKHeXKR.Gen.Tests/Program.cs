@@ -34,6 +34,15 @@ var parseCases = new (string Text, Func<List<OrderSpec>, bool> Ok)[]
     ("피카츄 2024-01-01~2024-06-30", l => l.Count == 1 && l[0].MetFrom == new DateOnly(2024, 1, 1) && l[0].MetTo == new DateOnly(2024, 6, 30)),
     ("2024년 피카츄", l => l.Count == 1 && l[0].Species == (ushort)Species.Pikachu && l[0].MetFrom == new DateOnly(2024, 1, 1) && l[0].MetTo == new DateOnly(2024, 12, 31)),
     ("2024-03-05 피카츄", l => l.Count == 1 && l[0].Species == (ushort)Species.Pikachu && l[0].MetFrom == new DateOnly(2024, 3, 5)),
+    // 노력치와 함께 적은 작은 수는 노력치 (cs252 h6), 0·31 등은 개체값 그대로
+    ("개굴닌자 cs252h6", l => l.Count == 1 && l[0].EV[3] == 252 && l[0].EV[5] == 252 && l[0].EV[0] == 6 && l[0].ExactIV[0] < 0),
+    ("개굴닌자 cs252 h6", l => l.Count == 1 && l[0].EV[0] == 6 && l[0].ExactIV[0] < 0),
+    ("개굴닌자 h6 cs252", l => l.Count == 1 && l[0].EV[0] == 6 && l[0].ExactIV[0] < 0 && l[0].EV[3] == 252),
+    ("개굴닌자 a0 cs252 h4", l => l.Count == 1 && l[0].ExactIV[1] == 0 && l[0].EV[1] < 0 && l[0].EV[0] == 4),
+    ("개굴닌자 cs252 a30", l => l.Count == 1 && l[0].ExactIV[1] == 30 && l[0].EV[1] < 0),
+    ("개굴닌자 h252 b252 d6", l => l.Count == 1 && l[0].EV[4] == 6 && l[0].ExactIV[4] < 0),
+    ("개굴닌자 h6", l => l.Count == 1 && l[0].ExactIV[0] == 6 && l[0].EV[0] < 0),
+    ("개굴닌자 s0", l => l.Count == 1 && l[0].ExactIV[5] == 0),
     // 번호 범위는 그 게임에 나오는 종마다 한 줄
     ("1~3 이로치", l => l.Count == 3 && l.Select(o => (int)o.Species).SequenceEqual([1, 2, 3]) && l.All(o => o.Shiny == 1)),
     // 여러 조건 (스트레인지볼 주문)
@@ -115,6 +124,14 @@ if (Environment.GetEnvironmentVariable("GEN_SLOW") == "1")
     var (p2, how2) = Make("피카츄 스트레인지볼 숨특");   // GO 출신은 숨겨진 특성 불가 → 조건을 무시하고 만들지 않음
     Check("스트레인지볼 + 불가능한 조건은 실패", p2 == null || p2.AbilityNumber == 4, how2);
     Console.WriteLine("  " + how1 + " / " + how2);
+    // 알에서 태어난 스타팅: 볼 유전(러브러브볼) + 이로치 + 성별 + 크기 증표 (작은증표는 조우와 상관없이 크기 0이면 가능)
+    var (p3, how3) = Make("마스카나 암컷 이로치 러브러브볼 작은증표");
+    Check("알 출신 + 작은증표", p3 is PK9 { Species: (ushort)Species.Meowscarada, IsShiny: true, Gender: 1, Scale: 0, RibbonMarkMini: true } k3 && k3.Ball == (int)Ball.Love && new LegalityAnalysis(k3).Valid, how3);
+    foreach (var line in (Environment.GetEnvironmentVariable("GEN_LINES") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries))
+    {
+        var (px, hx) = Make(line);
+        Console.WriteLine($"  [{line}] => {(px == null ? "실패" : $"sp={px.Species} ball={(Ball)px.Ball} shiny={px.IsShiny} g={px.Gender} egg={px.EggLocation} met={px.MetLocation} lv={px.CurrentLevel} scale={(px as IScaledSize3)?.Scale} mini={(px as IRibbonSetMark9)?.RibbonMarkMini} legal={new LegalityAnalysis(px).Valid}")} | {hx}");
+    }
 }
 
 Console.WriteLine($"통과 {pass} · 실패 {fail}");
