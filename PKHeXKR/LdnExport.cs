@@ -51,6 +51,10 @@ public static class LdnExport
     /// PKHeX 설정에 따라 합법으로 보여도 소드·실드 콘솔이 교환 중에 거부해서 끊길 수 있음 (트래커는 만들어 넣지 않음).</summary>
     public static bool SwshNoTracker(PKM pk) => pk is PK8 pk8 && !pk8.IsEgg && pk8.Version is not (GameVersion.SW or GameVersion.SH) && pk8.Tracker == 0;
 
+    /// <summary>소드·실드에 없는 볼(스트레인지볼 등, 비스트볼 뒤 번호). 다른 게임 꼴에서 소드·실드 꼴로 바꾼 포켓몬에 남아 있을 수 있음 —
+    /// 받는 콘솔이 교환 연출에서 그 볼을 그리다가 오류로 꺼짐 (포켓몬은 이미 넘어간 상태). 볼은 바꿔 넣지 않고 알리기만 함.</summary>
+    public static bool SwshBadBall(PKM pk) => pk is PK8 && pk.Ball > (byte)Ball.Beast;
+
     public static string FileName(PKM pk)
     {
         var ext = GameOf(pk)?.Ext ?? "bin";

@@ -23,7 +23,7 @@ public static class LdnTrade
     public static string KeysPath => Path.Combine(Home, "prod.keys");
     /// <summary>PokeLDN이 교환 중 PKHeX 일(받는 사람 어버이로)을 묻는 폴더 (LdnAsk).</summary>
     public static string AskDir => Path.Combine(Home, "ask");
-    public const string FwVersion = "1.12.0";
+    public const string FwVersion = "1.13.0";
 
     /// <summary>교환할 포켓몬 (보통 최대 6, 리빙덱스 교환은 수백 마리). 시트를 닫아도 유지.</summary>
     public static readonly List<PKM> Offers = [];

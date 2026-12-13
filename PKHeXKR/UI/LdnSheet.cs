@@ -256,7 +256,7 @@ public class LdnSheet : Sheet
             var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
             g.Add(new Image { Source = AppState.Sprite(p), WidthRequest = 40, HeightRequest = 34 }, 0);
             var ok = LdnExport.GameOf(p)?.Game == game;
-            var l = T.L($"{i + 1}. {PKHeX.Core.GameInfo.Strings.Species[p.Species]} Lv.{p.CurrentLevel}{(p.IsShiny ? " ★" : "")}{(ok ? "" : $"  ⚠ {GameOf(game).Name} 포켓몬이 아님")}{(AppState.IsLegal(p) ? "" : "  · 불법")}{(LdnExport.SwshNoTracker(p) ? "  · HOME 트래커 없음" : "")}", 13);
+            var l = T.L($"{i + 1}. {PKHeX.Core.GameInfo.Strings.Species[p.Species]} Lv.{p.CurrentLevel}{(p.IsShiny ? " ★" : "")}{(ok ? "" : $"  ⚠ {GameOf(game).Name} 포켓몬이 아님")}{(AppState.IsLegal(p) ? "" : "  · 불법")}{(LdnExport.SwshNoTracker(p) ? "  · HOME 트래커 없음" : "")}{(LdnExport.SwshBadBall(p) ? "  · 소드·실드에 없는 볼" : "")}", 13);
             l.VerticalOptions = LayoutOptions.Center; g.Add(l, 1);
             var x = T.Pill("✕", size: 12); x.WidthRequest = 40; x.IsEnabled = !LdnTrade.Running;
             x.Clicked += (_, _) => { if (LdnTrade.Running || k >= LdnTrade.Offers.Count) return; LdnTrade.Offers.RemoveAt(k); if (LdnTrade.QueueGame != null) LdnTrade.SaveQueue(); Refresh(); };
@@ -437,6 +437,8 @@ public class LdnSheet : Sheet
         if (mode == "trade" && offers.Count == 0) { Note.Show("보낼 포켓몬을 추가하세요 (같은 게임 포켓몬)"); return; }
         if (mode == "trade" && game == "swsh" && offers.Count(LdnExport.SwshNoTracker) is int noTr && noTr > 0
             && !await page.DisplayAlertTr("HOME 트래커 없음", $"{noTr}마리가 다른 게임 출신인데 HOME 트래커가 없습니다 (소드·실드에서 이로치가 나오지 않는 포켓몬을 다른 게임 조우로 만든 경우 등).\n\n소드·실드 콘솔이 교환 확인 단계에서 이런 포켓몬을 거부해 연결이 끊길 수 있습니다. 소드·실드 안에서 만날 수 있는 조우로 다시 만들면 됩니다.\n\n그래도 보낼까요?", "보내기", "취소")) return;
+        if (mode == "trade" && game == "swsh" && offers.Count(LdnExport.SwshBadBall) is int badBall && badBall > 0
+            && !await page.DisplayAlertTr("소드·실드에 없는 볼", $"{badBall}마리가 스트레인지볼처럼 소드·실드에 없는 볼에 들어 있습니다 (다른 게임에서 가져와 소드·실드 꼴로 바꾼 포켓몬).\n\n받는 콘솔이 교환 연출에서 오류로 꺼집니다. 포켓몬은 넘어가지만 게임을 다시 켜야 합니다. 볼을 몬스터볼 등 소드·실드에 있는 볼로 바꾼 뒤 보내세요.\n\n그래도 보낼까요?", "보내기", "취소")) return;
         if (mode == "gift" && giftFile == null && string.IsNullOrEmpty(giftKey)) { Note.Show("보낼 이상한 소포를 고르세요"); return; }
         if (mode == "save_restore" && !restoreCurrent && restoreFile == null) { Note.Show("콘솔에 쓸 세이브를 고르세요"); return; }
         if (Ble)

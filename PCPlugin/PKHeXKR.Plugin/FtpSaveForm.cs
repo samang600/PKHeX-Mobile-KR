@@ -65,9 +65,14 @@ public sealed class FtpSaveForm : Form
     {
         find.Enabled = !busy;
         load.Enabled = !busy && list.SelectedItem is FtpSave;
-        store.Enabled = !busy && loaded != null;
-        store.Text = loaded is { } l ? $"스위치에 저장 ({l.from.Game})" : "스위치에 저장";
+        // 넣을 자리: 목록에서 고른 세이브, 없으면 이 창으로 불러온 세이브 (PKHeX에 파일로 직접 열어 고친 세이브도 넣을 수 있게)
+        var target = Target;
+        store.Enabled = !busy && target != null;
+        store.Text = target != null ? $"스위치에 저장 ({target.Game})" : "스위치에 저장";
     }
+
+    /// <summary>넣을 자리: 목록에서 고른 세이브. 고른 것이 없으면 이 창으로 불러온 세이브.</summary>
+    private FtpSave Target => list.SelectedItem as FtpSave ?? loaded?.from;
 
     /// <summary>FTP는 창이 멈추지 않게 다른 스레드에서. 끝나면 화면 스레드에서 after</summary>
     private async void Run<T>(string what, Func<T> work, Action<T> after)
@@ -91,7 +96,7 @@ public sealed class FtpSaveForm : Form
             ftp = f; list.Items.Clear();
             foreach (var x in found) list.Items.Add(x);
             if (f.Port != p) { port.Text = f.Port.ToString(); st.FtpPort = f.Port; st.Save(); }
-            Say(found.Count == 0 ? "연결은 됐지만 PKHeX가 여는 포켓몬 게임 세이브가 없습니다." : $"세이브 {found.Count}개를 찾았습니다 (포트 {f.Port}). 고를 세이브를 누르고 「PKHeX로 불러오기」.");
+            Say(found.Count == 0 ? "연결은 됐지만 PKHeX가 여는 포켓몬 게임 세이브가 없습니다." : $"세이브 {found.Count}개를 찾았습니다 (포트 {f.Port}). 고를 세이브를 누르고 「PKHeX로 불러오기」. PKHeX에 이미 열어 고친 세이브를 넣으려면 「스위치에 저장」.");
             if (found.Count == 1) list.SelectedIndex = 0;
         });
     }
@@ -133,44 +138,58 @@ public sealed class FtpSaveForm : Form
 
     private void StoreCurrent()
     {
-        if (loaded is not { } l || ftp == null) return;
+        if (Target is not { } to || ftp == null) return;
         var sav = host.SaveFileEditor.SAV;
-        if (sav == null || sav.GetType() != l.type)
-        {
-            Say($"✕ 지금 PKHeX에 열린 세이브가 불러온 것({l.from})과 다른 게임입니다. 스위치에서 다시 불러와 주세요."); return;
-        }
-        if (MessageBox.Show(this, $"PKHeX에 열린 세이브를 스위치에 넣습니다.\n\n  {l.from}\n  트레이너: {sav.OT} ({sav.DisplayTID:D6})\n\n스위치에서 이 게임이 꺼져 있어야 합니다. 계속할까요?", Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+        if (sav == null || sav.GetType().Name == "FakeSaveFile") { Say("✕ PKHeX에 열린 세이브가 없습니다."); return; }
+        // 이 창으로 그 자리에서 불러온 세이브면 받은 원본을 알고 있음 → 그 뒤로 스위치 쪽이 바뀌었는지 볼 수 있음
+        var known = loaded is { } l && l.from == to ? l.raw : null;
+        var type = sav.GetType();
         byte[] data;
         try
         {
             data = sav.Write().ToArray();
-            if (!SaveUtil.TryGetSaveFile(data.ToArray(), out var chk, l.from.Path) || chk.GetType() != l.type) throw new InvalidDataException("내보낸 세이브를 다시 읽지 못했습니다");
+            if (!SaveUtil.TryGetSaveFile(data.ToArray(), out var chk, to.Path) || chk.GetType() != type) throw new InvalidDataException("내보낸 세이브를 다시 읽지 못했습니다");
         }
         catch (Exception ex) { Say("✕ 세이브를 내보내지 못했습니다: " + ex.Message); return; }
 
-        Run("스위치의 지금 세이브를 확인하는 중", () => ftp.Retr(l.from.Path), now =>
+        Run("스위치의 지금 세이브를 확인하는 중", () =>
         {
-            Backup(l.from, now, "넣기전");
-            if (!now.AsSpan().SequenceEqual(l.raw) &&
-                MessageBox.Show(this, "스위치의 세이브가 불러온 뒤로 바뀌었습니다 (그 사이 게임을 했거나 다른 도구가 고침).\n지금 넣으면 그 변경은 사라집니다. 그래도 넣을까요?\n\n(바뀐 세이브는 백업 폴더에 남겨 두었습니다)", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
-            { Say("넣지 않았습니다. 스위치에서 다시 불러와 고쳐 주세요."); return; }
+            var now = ftp.Retr(to.Path);
+            SaveUtil.TryGetSaveFile(now.ToArray(), out var cur, to.Path);
+            return (now, cur);
+        }, r =>
+        {
+            var now = r.now; var cur = r.cur;
+            Backup(to, now, "넣기전");
+            if (cur == null) { Say($"✕ 스위치의 {to} 세이브를 읽지 못해 같은 게임인지 확인할 수 없습니다. 넣지 않았습니다."); return; }
+            if (cur.GetType() != type) { Say($"✕ 지금 PKHeX에 열린 세이브가 고른 스위치 세이브({to})와 다른 게임입니다. 넣지 않았습니다."); return; }
+            var same = cur.OT == sav.OT && cur.DisplayTID == sav.DisplayTID && cur.DisplaySID == sav.DisplaySID;
+            var changed = known != null && !now.AsSpan().SequenceEqual(known);
+            var msg = $"PKHeX에 열린 세이브를 스위치에 넣습니다.\n\n  넣을 자리: {to}\n  PKHeX: {sav.OT} ({sav.DisplayTID:D6})\n  스위치: {cur.OT} ({cur.DisplayTID:D6})\n\n"
+                + (same ? "" : "※ 트레이너가 다릅니다. 다른 사람·다른 계정의 세이브로 덮어쓰게 됩니다.\n\n")
+                + (changed ? "※ 스위치의 세이브가 불러온 뒤로 바뀌었습니다 (그 사이 게임을 했거나 다른 도구가 고침). 넣으면 그 변경은 사라집니다.\n\n" : "")
+                + (known == null ? "※ 이 창으로 불러온 세이브가 아닙니다. 스위치의 지금 세이브는 PKHeX에 열린 것으로 통째로 바뀝니다.\n\n" : "")
+                + "스위치에서 이 게임이 꺼져 있어야 합니다. 지금 세이브는 백업 폴더에 남겨 두었습니다. 계속할까요?";
+            var warn = !same || known == null || changed;
+            if (MessageBox.Show(this, msg, Text, MessageBoxButtons.OKCancel, warn ? MessageBoxIcon.Warning : MessageBoxIcon.Question, warn ? MessageBoxDefaultButton.Button2 : MessageBoxDefaultButton.Button1) != DialogResult.OK)
+            { Say("넣지 않았습니다."); return; }
             BeginInvoke(() => Run($"세이브를 넣는 중 ({data.Length:N0}바이트)", () =>
             {
-                ftp.Stor(l.from.Path, data);
-                var back = ftp.Retr(l.from.Path);
+                ftp.Stor(to.Path, data);
+                var back = ftp.Retr(to.Path);
                 if (back.AsSpan().SequenceEqual(data)) return "";
                 // 넣은 것과 다시 받은 것이 다름 → 넣기 전 세이브로 되돌림
-                try { ftp.Stor(l.from.Path, now); var again = ftp.Retr(l.from.Path); return again.AsSpan().SequenceEqual(now) ? "restored" : "broken"; }
+                try { ftp.Stor(to.Path, now); var again = ftp.Retr(to.Path); return again.AsSpan().SequenceEqual(now) ? "restored" : "broken"; }
                 catch (Exception ex) { return "broken: " + ex.Message; }
-            }, r =>
+            }, res =>
             {
-                if (r == "")
+                if (res == "")
                 {
-                    loaded = (l.from, data, l.type); Backup(l.from, data, "넣음");
+                    loaded = (to, data, type); Backup(to, data, "넣음");
                     Say("✓ 스위치에 넣고 다시 받아 같은지 확인했습니다. 이제 게임을 켜도 됩니다.");
                 }
-                else if (r == "restored") Say("✕ 넣은 세이브가 제대로 들어가지 않아 넣기 전 세이브로 되돌렸습니다. (게임이 켜져 있지 않은지, save_writable=1 과 세이브 쓰기를 고친 ftpsrv인지 확인)");
-                else Say($"✕✕ 세이브가 제대로 들어가지 않았고 되돌리기도 확인하지 못했습니다 ({r}).\n게임을 켜지 말고, 백업 폴더의 「넣기전」 파일을 JKSV 등으로 복원해 주세요: {BackupDir}");
+                else if (res == "restored") Say("✕ 넣은 세이브가 제대로 들어가지 않아 넣기 전 세이브로 되돌렸습니다. (게임이 켜져 있지 않은지, save_writable=1 과 세이브 쓰기를 고친 ftpsrv인지 확인)");
+                else Say($"✕✕ 세이브가 제대로 들어가지 않았고 되돌리기도 확인하지 못했습니다 ({res}).\n게임을 켜지 말고, 백업 폴더의 「넣기전」 파일을 JKSV 등으로 복원해 주세요: {BackupDir}");
             }));
         });
     }

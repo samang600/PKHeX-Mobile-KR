@@ -270,11 +270,21 @@ public sealed class LdnTradeForm : Form
 
     private static string Quote(string s) => s.Length > 0 && !s.Contains(' ') && !s.Contains('"') ? s : "\"" + s.Replace("\"", "\\\"") + "\"";
 
+    /// <summary>소드·실드에 없는 볼(스트레인지볼 등, 비스트볼 뒤 번호)에 든 pk8 파일 — 받는 콘솔이 교환 연출에서 꺼짐. 볼은 바꾸지 않고 알리기만 함.</summary>
+    private static bool SwshBadBall(string file)
+    {
+        try { return EntityFormat.GetFromBytes(File.ReadAllBytes(file), EntityContext.Gen8) is PK8 pk && pk.Ball > (byte)Ball.Beast; }
+        catch { return false; }
+    }
+
     private void Start()
     {
         if (proc != null) return;
         if (offerFiles.Count == 0) { MessageBox.Show("보낼 포켓몬을 추가하세요.", Text); return; }
         var g = Cur; bool isHost = host.Checked;
+        if (g.Key == "swsh" && offerFiles.Count(SwshBadBall) is int badBall && badBall > 0 &&
+            MessageBox.Show(this, $"{badBall}마리가 스트레인지볼처럼 소드·실드에 없는 볼에 들어 있습니다 (다른 게임에서 가져와 소드·실드 꼴로 바꾼 포켓몬).\n\n받는 콘솔이 교환 연출에서 오류로 꺼집니다. 포켓몬은 넘어가지만 게임을 다시 켜야 합니다. 볼을 몬스터볼 등 소드·실드에 있는 볼로 바꾼 뒤 보내세요.\n\n그래도 보낼까요?",
+                Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
         var flag = isHost ? g.HostFlag : g.JoinFlag;
         var extra = new List<string>();
         for (int i = 0; i < offerFiles.Count; i++)

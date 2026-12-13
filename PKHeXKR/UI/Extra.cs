@@ -467,14 +467,18 @@ public class PlayerSheet : Sheet
         pouchIdx = Math.Min(pouchIdx, bag.Pouches.Count - 1);
         var pouch = bag.Pouches[pouchIdx];
         var allowed = bag.Info.GetItems(pouch.Type).ToArray().Select(x => (int)x).ToHashSet();
-        var itemList = AppState.Src.Items.Where(c => c.Value == 0 || allowed.Contains(c.Value)).ToList();
+        // 이 주머니에 들어갈 수 있는 도구 전부 — 지닌 물건 목록(AppState.Src.Items)은 지니게 할 수 있는 것만 있어서 중요한 물건·기술머신·재료 등이 빠졌음
+        string[] itemNames; try { itemNames = GameInfo.Strings.GetItemStrings(AppState.Sav.Context, AppState.Sav.Version); } catch { itemNames = GameInfo.Strings.itemlist; }
+        string NameOf(int id) => id >= 0 && id < itemNames.Length && !string.IsNullOrWhiteSpace(itemNames[id]) ? itemNames[id] : id.ToString();
+        var itemList = new List<ComboItem> { new(NameOf(0), 0) };
+        itemList.AddRange(allowed.Where(id => id != 0).Select(id => new ComboItem(NameOf(id), id)).OrderBy(c => c.Text, StringComparer.CurrentCulture).ThenBy(c => c.Value));
         // 가진 도구만 표시 (개수 0으로 바꾸면 다음에 사라짐) + 맨 아래 "도구 추가" 줄
         var shown = pouch.Items.Where(x => x.Index != 0 && x.Count > 0).ToList();
         foreach (var it in shown.Take(400))
         {
             var item = it;
             (var cv, var cl) = T.Chooser(() => SheetHost.Show(new PickerSheet("도구", itemList, item.Index, c => { if (c.Value == 0) { item.Count = 0; } else { item.Index = c.Value; if (item.Count == 0) item.Count = 1; } Render(); }, c => AppState.ItemSprite(c.Value))));
-            cl.Text = AppState.Src.Items.FirstOrDefault(c => c.Value == item.Index)?.Text ?? item.Index.ToString();
+            cl.Text = NameOf(item.Index);
             var cnt = T.Input(Keyboard.Numeric); cnt.WidthRequest = 80; cnt.HorizontalTextAlignment = TextAlignment.Center; cnt.Text = item.Count.ToString();
             int max = pouch.MaxCount;
             cnt.TextChanged += (_, e) => { if (int.TryParse(e.NewTextValue, out var v)) { if (v > max) { cnt.Text = max.ToString(); return; } item.Count = v; } };
