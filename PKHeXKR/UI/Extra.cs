@@ -357,12 +357,17 @@ public class PlayerSheet : Sheet
         status.LineBreakMode = LineBreakMode.WordWrap;
         var sav = AppState.Sav;
         try { money.Text = sav.Money.ToString(); } catch { money.Text = ""; money.IsEnabled = false; money.Placeholder = "이 게임은 돈 편집을 지원하지 않습니다"; }
+        // 돈 말고 게임마다 따로 있는 재화 (와트·BP 등)
+        var extras = new List<(Currency C, Entry E)>();
+        foreach (var c in Currency.Of(sav))
+            try { var now = c.Get().ToString(); var e = T.Input(Keyboard.Numeric); e.Text = now; extras.Add((c, e)); } catch { }   // DLC 전 세이브처럼 그 값이 없으면 줄을 넣지 않음
         var saveBtn = T.Pill("세이브에 적용", primary: true);
         saveBtn.Clicked += (_, _) =>
         {
             try
             {
                 if (money.IsEnabled && uint.TryParse(money.Text, out var m)) { uint cap = 9_999_999; try { cap = (uint)sav.MaxMoney; } catch { } try { sav.Money = Math.Min(m, cap); } catch { } }
+                foreach (var (c, e) in extras) if (uint.TryParse(e.Text, out var v)) { v = Math.Min(v, c.Max); if (v != c.Get()) c.Set(v); e.Text = v.ToString(); }
                 bag?.CopyTo(sav); AppState.MarkSavDirty(); status.Text = "세이브에 적용했습니다 (세이브 내보내기로 저장하세요)";
             }
             catch (Exception ex) { status.Text = "적용 실패: " + ex.Message; }
@@ -426,7 +431,9 @@ public class PlayerSheet : Sheet
         };
         var trCard = UiFold.Card("세이브 트레이너", "pl_tr", true, new VerticalStackLayout { Spacing = 10, Children = { nameRow, idRow, T.Field("언어", lv), timeRow, trApply,
             T.Btns(2, trLiveR, trLiveW) } });
-        var bagCard = UiFold.Card("가방 · 돈", "pl_bag", true, new VerticalStackLayout { Spacing = 10, Children = { hint, T.Field("돈", money),
+        var moneyRow = new VerticalStackLayout { Spacing = 10, Children = { T.Field("돈", money) } };
+        foreach (var (c, e) in extras) moneyRow.Children.Add(T.Field(c.Name, e));
+        var bagCard = UiFold.Card("가방 · 돈", "pl_bag", true, new VerticalStackLayout { Spacing = 10, Children = { hint, moneyRow,
             T.Btns(2, liveRead, liveWrite),
             new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = pouchBar, HorizontalScrollBarVisibility = ScrollBarVisibility.Never }, bagInfo, list, saveBtn } });
         var dexSeen = T.Pill("모두 본 것"); var dexCaught = T.Pill("모두 잡은 것", primary: true); var dexClear = T.Pill("모두 해제");
@@ -469,21 +476,22 @@ public class PlayerSheet : Sheet
         var allowed = bag.Info.GetItems(pouch.Type).ToArray().Select(x => (int)x).ToHashSet();
         // 이 주머니에 들어갈 수 있는 도구 전부 — 지닌 물건 목록(AppState.Src.Items)은 지니게 할 수 있는 것만 있어서 중요한 물건·기술머신·재료 등이 빠졌음
         string[] itemNames; try { itemNames = GameInfo.Strings.GetItemStrings(AppState.Sav.Context, AppState.Sav.Version); } catch { itemNames = GameInfo.Strings.itemlist; }
-        string NameOf(int id) => id >= 0 && id < itemNames.Length && !string.IsNullOrWhiteSpace(itemNames[id]) ? itemNames[id] : id.ToString();
+        string RawName(int id) => id >= 0 && id < itemNames.Length && !string.IsNullOrWhiteSpace(itemNames[id]) ? itemNames[id] : id.ToString();
+        string NameOf(int id) => BagNames.Describe(AppState.Sav, id, RawName(id));   // 기술머신은 기술 이름, 다이맥스결정은 포켓몬 이름까지
         var itemList = new List<ComboItem> { new(NameOf(0), 0) };
-        itemList.AddRange(allowed.Where(id => id != 0).Select(id => new ComboItem(NameOf(id), id)).OrderBy(c => c.Text, StringComparer.CurrentCulture).ThenBy(c => c.Value));
+        itemList.AddRange(allowed.Where(id => id != 0).Select(id => new ComboItem(NameOf(id), id)).OrderBy(c => BagNames.Order(AppState.Sav, c.Value)).ThenBy(c => c.Text, StringComparer.CurrentCulture).ThenBy(c => c.Value));
         // 가진 도구만 표시 (개수 0으로 바꾸면 다음에 사라짐) + 맨 아래 "도구 추가" 줄
         var shown = pouch.Items.Where(x => x.Index != 0 && x.Count > 0).ToList();
         foreach (var it in shown.Take(400))
         {
             var item = it;
-            (var cv, var cl) = T.Chooser(() => SheetHost.Show(new PickerSheet("도구", itemList, item.Index, c => { if (c.Value == 0) { item.Count = 0; } else { item.Index = c.Value; if (item.Count == 0) item.Count = 1; } Render(); }, c => AppState.ItemSprite(c.Value))));
+            (var cv, var cl) = T.Chooser(() => SheetHost.Show(new PickerSheet("도구", itemList, item.Index, c => { if (c.Value == 0) { item.Count = 0; } else { item.Index = c.Value; if (item.Count == 0) item.Count = 1; } Render(); }, c => BagSprite(c.Value))));
             cl.Text = NameOf(item.Index);
             var cnt = T.Input(Keyboard.Numeric); cnt.WidthRequest = 80; cnt.HorizontalTextAlignment = TextAlignment.Center; cnt.Text = item.Count.ToString();
             int max = pouch.MaxCount;
             cnt.TextChanged += (_, e) => { if (int.TryParse(e.NewTextValue, out var v)) { if (v > max) { cnt.Text = max.ToString(); return; } item.Count = v; } };
             var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
-            row.Add(new Image { Source = AppState.ItemSprite(item.Index), WidthRequest = 28, HeightRequest = 28 }, 0); row.Add(cv, 1); row.Add(cnt, 2);
+            row.Add(new Image { Source = BagSprite(item.Index), WidthRequest = 28, HeightRequest = 28 }, 0); row.Add(cv, 1); row.Add(cnt, 2);
             list.Children.Add(row);
         }
         (var av, var al) = T.Chooser(() => SheetHost.Show(new PickerSheet("추가할 도구", itemList.Where(c => c.Value != 0).ToList(), 0, c =>
@@ -491,17 +499,20 @@ public class PlayerSheet : Sheet
             var slot = pouch.Items.FirstOrDefault(x => x.Index == c.Value) ?? pouch.Items.FirstOrDefault(x => x.Index == 0);
             if (slot == null) { bagInfo.Text = "이 주머니에 빈 칸이 없습니다"; return; }
             slot.Index = c.Value; if (slot.Count == 0) slot.Count = 1; Render();
-        }, c => AppState.ItemSprite(c.Value))));
+        }, c => BagSprite(c.Value))));
         al.Text = "+ 도구 추가";
         list.Children.Add(av);
         bagInfo.Text = $"{PouchName(pouch.Type)}: {pouch.Count}종 · 최대 개수 {pouch.MaxCount}";
     }
 
+    /// <summary>가방 목록 그림: 다이맥스결정은 나오는 포켓몬, 나머지는 도구 그림.</summary>
+    private static string BagSprite(int item) => BagNames.Crystal(AppState.Sav, item) is { Species: > 0 } c ? AppState.Sprite(c.Species, 0, false) : AppState.ItemSprite(item);
+
     private static string PouchName(InventoryType t) => t switch
     {
         InventoryType.Items => "도구", InventoryType.KeyItems => "중요한 물건", InventoryType.TMHMs => "기술머신", InventoryType.Medicine => "회복약",
         InventoryType.Berries => "나무열매", InventoryType.Balls => "볼", InventoryType.BattleItems => "배틀 도구", InventoryType.MailItems => "메일",
-InventoryType.Ingredients => "재료", InventoryType.Candy => "사탕", InventoryType.ZCrystals => "Z크리스탈", _ => t.ToString(),
+InventoryType.Ingredients => "재료", InventoryType.Candy => "사탕", InventoryType.ZCrystals => "Z크리스탈", InventoryType.Treasure => "보물", InventoryType.PCItems => "PC", InventoryType.FreeSpace => "프리 스페이스", InventoryType.MegaStones => "메가스톤", _ => t.ToString(),
     };
 }
 

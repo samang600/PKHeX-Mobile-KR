@@ -283,7 +283,7 @@ public sealed class WA9(Memory<byte> raw) : DataMysteryGift(raw), ILangNick, INa
 
     public bool CanBeAnyLanguage()
     {
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < LanguageCount; i++)
         {
             var ofs = GetLanguageOffset(i);
             var lang = ReadInt16LittleEndian(Data[ofs..]);
@@ -301,7 +301,7 @@ public sealed class WA9(Memory<byte> raw) : DataMysteryGift(raw), ILangNick, INa
         if (CanBeAnyLanguage())
             return true;
 
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < LanguageCount; i++)
         {
             var ofs = GetLanguageOffset(i);
             var lang = ReadInt16LittleEndian(Data[ofs..]);
@@ -311,6 +311,7 @@ public sealed class WA9(Memory<byte> raw) : DataMysteryGift(raw), ILangNick, INa
         return GetLanguage(language) == 0;
     }
 
+    private const int LanguageCount = (int)LanguageID.SpanishL - 1; // skip `6` which is unused.
     public int GetLanguage(int redeemLanguage) => Data[GetLanguageOffset(GetLanguageIndex(redeemLanguage))];
     private static int GetLanguageOffset(int index) => 0x140 + (index * 0x1C) + 0x1A;
 

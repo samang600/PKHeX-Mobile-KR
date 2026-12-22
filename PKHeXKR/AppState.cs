@@ -644,6 +644,12 @@ public static class AppState
         if (art && SpriteIndex.Names.Contains(a)) return a + ".png";
         if (SpriteIndex.Names.Contains(b)) return b + ".png";
         if (SpriteIndex.Names.Contains(a)) return a + ".png";
+        if (Sav.Generation >= 4)   // 기술머신·기술레코드는 PKHeX처럼 그림 하나를 같이 씀
+            switch (HeldItemLumpUtil.GetIsLump(item, Sav.Context))
+            {
+                case HeldItemLumpImage.TechnicalMachine: return art ? "aitem_tm.png" : "bitem_tm.png";
+                case HeldItemLumpImage.TechnicalRecord: return "bitem_tr.png";
+            }
         return null;
     }
     public static string BallSprite(int ball) => ball > 0 ? $"ball{ball}.png" : null;

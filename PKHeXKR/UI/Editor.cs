@@ -263,7 +263,7 @@ public class MainSection : Section
             if (string.IsNullOrWhiteSpace(c.Text) || c.Text.StartsWith('☆') || c.Text.Contains("???") || c.Text.StartsWith('(')) return false;
             try { return ItemRestrictions.IsHeldItemAllowed(c.Value, Pk.Context); } catch { return true; }
         }
-        return AppState.Src.Items.Where(Ok).ToList();
+        return AppState.Src.Items.Where(Ok).Select(c => new ComboItem(BagNames.Describe(AppState.Sav, c.Value, c.Text), c.Value)).ToList();   // 기술머신·기술레코드는 기술 이름까지
     }
     private View LevelRow()
     {
@@ -304,7 +304,7 @@ public class MainSection : Section
         var abil = AppState.Src.GetAbilityList(pk.PersonalInfo);
         string AbilName(int a) => a >= 0 && a < GameInfo.Strings.abilitylist.Length ? GameInfo.Strings.abilitylist[a] : "-";
         ability.Text = pk.Format < 3 ? "-" : AppState.HaX ? AbilName(pk.Ability) : AbilityIndex() < abil.Count ? abil[AbilityIndex()].Text : AbilName(pk.Ability);
-        item.Text = pk.HeldItem == 0 ? "없음" : NameOf(AppState.Src.Items, pk.HeldItem);
+        item.Text = pk.HeldItem == 0 ? "없음" : BagNames.Describe(AppState.Sav, pk.HeldItem, NameOf(AppState.Src.Items, pk.HeldItem));
         ball.Text = NameOf(AppState.Balls, pk.Ball);
         lang.Text = NameOf(AppState.Src.Languages, pk.Language);
         shinySw.IsToggled = pk.IsShiny; eggSw.IsToggled = pk.IsEgg;

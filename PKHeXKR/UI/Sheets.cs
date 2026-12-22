@@ -103,7 +103,7 @@ public class PickerSheet : Sheet
         IEnumerable<Row> r = rows;
         if (q.Length > 0) r = rows.Where(x => Korean.Match(x.Text, q) || (Loc.Active && Loc.T(x.Text).Contains(q, StringComparison.OrdinalIgnoreCase))).OrderBy(x => x.Tier).ThenBy(x => x.Text.StartsWith(q, StringComparison.OrdinalIgnoreCase) ? 0 : 1);
         else r = rows.OrderBy(x => x.Current ? 0 : 1).ThenBy(x => x.Tier);   // 합법(초록) 기술이 위로
-        list.ItemsSource = r.Take(300).ToList();
+        list.ItemsSource = r.Take(2000).ToList();   // 화면에 보이는 줄만 만들므로 길어도 됨 (300이면 소드·실드 도구 546종이 잘렸음)
     }
 }
 

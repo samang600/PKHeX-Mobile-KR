@@ -8,13 +8,13 @@ public static class RegenTemplateExtensions
 {
     public static void SanitizeForm(this RegenTemplate set, byte gen)
     {
-        //Zygarde can only be forms 2 or 3 until HOME compatibility
+        // [KR] Z-A에서 잡는 지가르데는 스웜체인지 폼(2·3)뿐 → 50%/10%를 붙여 넣으면 그 폼으로 (업스트림 81ddbdd는 이 줄도 뺐지만 그러면 만들 수 없음)
         if (set.Species == (ushort)Species.Zygarde && set.Context == EntityContext.Gen9a)
             set.Form = set.Form == 0 ? (byte)3 : set.Form == 1 ? (byte)2 : set.Form;
-        // Scatterbug must be Meadow, Spewpa must be Meadow or Marine (M&Ms only) until HOME compatibility
-        if (set.Context == EntityContext.Gen9a && ((set.Species == (ushort)Species.Scatterbug && set.Form is not 4) || (set.Species == (ushort)Species.Spewpa && set.Form is not 8 && set.Form is not 4) || (set.Species == (ushort)Species.Vivillon && set.Form is not 8 && set.Form is not 4)))
+        // [KR] 분이벌레는 야생(화원의 모양)뿐 → 이름만 적으면 그 폼으로
+        if (set.Species == (ushort)Species.Scatterbug && set.Context == EntityContext.Gen9a && set.Form is not 4)
             set.Form = 6;
-        
+
         if (!FormInfo.IsBattleOnlyForm(set.Species, set.Form, gen))
             return;
 
